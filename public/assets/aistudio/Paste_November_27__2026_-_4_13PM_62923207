@@ -1,0 +1,886 @@
+# MASTER PRODUCTION-LEVEL PROMPT
+## Verified Purchase Review System + Product Image-to-Cart Flight Animation + Premium Review UI
+
+You are acting as a Principal Full-Stack Software Engineer, Senior React/TypeScript Architect, Backend Engineer, Database Engineer, UI/UX Engineer, and E-commerce Systems Specialist.
+
+Your task is to inspect, understand, verify, and implement the following features in the existing e-commerce project.
+
+This is an existing business-oriented e-commerce application. It must continue working with its current architecture, database, backend, APIs, components, business logic, and design system.
+
+The objective is NOT to rebuild the application.
+
+The objective is to correctly implement and integrate three specific features:
+
+1. Strict Verified Purchase Review System.
+2. Smooth Product Image-to-Cart Flight Animation.
+3. Premium Review Display with 50-word Preview and Full Review Popup.
+
+These features must work across the actual frontend, backend, database, and existing customer order workflow.
+
+---
+
+# 1. NON-NEGOTIABLE PROJECT PRESERVATION RULES
+
+Before making any changes, inspect the complete existing implementation.
+
+Read and understand:
+
+- Project folder structure
+- Frontend architecture
+- Backend architecture
+- React components
+- TypeScript interfaces and types
+- Product model
+- Review model
+- User model
+- Order model
+- Order item structure
+- Order status lifecycle
+- Delivery and fulfillment workflow
+- Cart context/store
+- Add-to-cart handlers
+- Navbar and cart icon
+- Cart sidebar/drawer
+- Product card components
+- Product detail page
+- Review components
+- Existing API endpoints
+- Authentication and authorization middleware
+- Database relationships
+- Existing animations and styling utilities
+- Existing automated tests
+
+## STRICT RULES
+
+Do not unnecessarily modify:
+
+- Existing website design
+- Homepage layout
+- Product card design
+- Product detail page layout
+- Navbar layout
+- Existing components
+- Existing component responsibilities
+- API URLs
+- Backend routes
+- Database collection names
+- Existing business logic
+- Existing cart functionality
+- Existing quantity management
+- Authentication logic
+- Order lifecycle
+- Existing responsive behavior
+- Existing color system
+- Existing animations unrelated to this task
+
+Do not rewrite working components.
+
+Do not introduce unnecessary dependencies.
+
+Do not replace the existing cart system with a new cart architecture.
+
+Do not create duplicate API endpoints or duplicate review systems.
+
+Do not make unrelated refactoring changes.
+
+**First inspect. Then identify the actual root causes. Then implement only the necessary changes.**
+
+If a feature is already implemented correctly, preserve it and fix only the remaining issues.
+
+---
+
+# 2. FEATURE ONE: STRICT VERIFIED PURCHASE REVIEW SYSTEM
+
+## Business Requirement
+
+A customer must NOT be able to submit a product review simply because they:
+
+- Visited the product page
+- Logged into their account
+- Added the product to their cart
+- Started checkout
+- Created an unpaid order
+- Cancelled an order
+- Had a failed payment
+- Ordered the product but never received it
+
+Only a customer who has successfully purchased and received the specific product should be eligible to submit a review.
+
+The review eligibility must be enforced by the backend, not just by hiding or disabling a frontend button.
+
+## Step A: Inspect Existing Review Architecture
+
+Find and inspect all relevant files.
+
+Search for:
+
+- Review model/schema
+- Review creation API
+- Review update API
+- Review deletion API
+- Product review components
+- Product detail page
+- Review submission form
+- Review eligibility helper functions
+- Order model
+- Order item relationships
+- Order status transitions
+- Delivery completion logic
+- Customer authentication middleware
+- Review API hooks and services
+
+Determine whether the existing system already has verified-purchase restrictions.
+
+Do not assume it does or does not.
+
+Verify the actual code.
+
+## Step B: Define Correct Review Eligibility
+
+The required business rule:
+
+A user can review a product only when:
+
+1. The user is authenticated.
+2. The user has a valid order containing that exact product.
+3. The order belongs to the authenticated user.
+4. The order has reached the existing system's genuine completed/delivered state.
+5. The product was actually included in the delivered order.
+6. The order has not been cancelled or invalidated.
+7. The user has not already submitted a review for the same product under the existing one-review-per-customer policy.
+
+IMPORTANT:
+
+Do not assume that `confirmed`, `processing`, `shipped`, or `out_for_delivery` means delivered.
+
+Inspect the existing order state machine and identify the actual final delivery status.
+
+If the project supports partial delivery, inspect its actual data structure and verify the specific product's delivered quantity. A partially delivered order must not grant review eligibility for products that have not yet been delivered.
+
+Do not invent new order statuses unnecessarily.
+
+Use the existing order lifecycle.
+
+## Step C: Backend Enforcement — Critical
+
+The backend must be the final authority for review eligibility.
+
+Inspect the existing review creation endpoint and its service.
+
+Before accepting a review, the backend must independently verify:
+
+- Authenticated user identity
+- Order ownership
+- Exact product identity
+- Successful delivery/completion
+- Product inclusion in the order
+- Delivered quantity, if applicable
+- Existing review restrictions
+- Duplicate review conditions
+
+Never trust the frontend to tell the backend that a product was purchased or delivered.
+
+Never trust client-submitted:
+
+- `isVerifiedPurchase`
+- `verified`
+- `orderStatus`
+- `userId`
+- `isEligible`
+- `delivered`
+- Any other purchase-verification flag
+
+Calculate eligibility from trusted server-side database records.
+
+If the customer is not eligible, reject review creation with an appropriate API error.
+
+Do not break existing API response contracts unnecessarily.
+
+## Step D: Frontend Review Button States
+
+Inspect the review button on the product detail page and every other place where review submission is available.
+
+Implement the following behavior.
+
+### State 1: Customer Has Not Purchased the Product
+
+The Review button must:
+
+- Remain visible if consistent with the existing UI.
+- Be disabled.
+- Appear greyed out.
+- Have a clearly disabled visual state.
+- Not open the review form.
+- Not submit any request.
+- Use a suitable tooltip or short explanatory message where appropriate.
+
+Suggested message:
+
+"Purchase and receive this product to write a review."
+
+### State 2: Customer Has Ordered but Not Yet Received the Product
+
+The button must remain disabled.
+
+This includes applicable states such as:
+
+- Pending
+- Confirmed
+- Processing
+- Shipped
+- Out for Delivery
+
+Use the actual statuses defined by the existing application.
+
+The button must not become active simply because an order was placed.
+
+### State 3: Order Delivered Successfully
+
+Once the exact product has been delivered successfully:
+
+- The review button becomes active.
+- The disabled grey styling is removed.
+- The customer can open the existing review form.
+- The customer can submit a review.
+
+The frontend must fetch or receive eligibility from a trusted backend API.
+
+### State 4: Review Already Submitted
+
+If the user has already reviewed the product:
+
+- Do not allow another review if the existing business rule is one review per customer per product.
+- Display the existing review state or appropriate reviewed message.
+- Preserve any existing review-edit functionality if supported.
+
+Do not accidentally disable legitimate existing review editing.
+
+### State 5: Guest User
+
+If the user is not authenticated:
+
+- Do not allow review submission.
+- Follow the existing sign-in flow.
+- Preserve the existing authentication modal or redirect behavior.
+
+## Step E: Review Eligibility API
+
+Inspect whether the project already provides an eligibility endpoint.
+
+If it exists, reuse it.
+
+If it does not exist and the architecture requires one, implement the smallest compatible endpoint.
+
+The endpoint must return a clear eligibility result, for example:
+
+- `eligible`
+- `reason`
+- `alreadyReviewed`
+
+Use the project's existing response conventions and TypeScript types.
+
+Do not expose another customer's orders or sensitive order information.
+
+Do not fetch every historical order unnecessarily if a properly indexed database query can determine eligibility.
+
+## Step F: Database & Security
+
+Inspect existing indexes and review uniqueness rules.
+
+Enforce the existing one-review-per-customer-per-product policy at the database level where appropriate.
+
+Prevent duplicate review creation under concurrent requests.
+
+If an order is refunded, cancelled, or otherwise invalidated after delivery, follow the existing business policy. Do not invent an automatic deletion or invalidation policy without examining the current implementation.
+
+Preserve legitimate existing reviews and historical records.
+
+---
+
+# 3. FEATURE TWO: PRODUCT IMAGE-TO-CART FLIGHT ANIMATION
+
+## Business Requirement
+
+When a customer clicks any Add to Cart button, the product image should smoothly fly toward the Navbar Cart Icon.
+
+The desired interaction:
+
+1. Customer clicks Add to Cart.
+2. The selected product image becomes the source of the animation.
+3. A visual image clone or equivalent animation element appears.
+4. The image moves smoothly toward the actual Navbar Cart Icon.
+5. The image gradually scales down and fades out near the cart icon.
+6. The existing cart state updates correctly.
+7. A subtle cart icon feedback animation may play.
+8. The existing cart sidebar must NOT automatically open.
+
+The animation must feel premium, fast, natural, and responsive.
+
+## Step A: Inspect Existing Cart Architecture
+
+Find and inspect:
+
+- Cart context/store
+- Add-to-cart functions
+- ProductCard
+- Product detail page Add to Cart button
+- Related product components
+- Quick-view components
+- Navbar component
+- Navbar cart icon
+- Cart sidebar/drawer
+- Existing `useCartFly` hook or equivalent
+- Existing animation utilities
+- Product image rendering
+- Cart quantity logic
+
+Do not create a second cart system.
+
+Do not duplicate Add to Cart business logic.
+
+Identify every Add to Cart entry point across the website.
+
+## Step B: Fix Unnecessary Cart Sidebar Opening
+
+Previously observed issue:
+
+Clicking Add to Cart from product cards or other product locations can unnecessarily open the cart sidebar.
+
+Required behavior:
+
+**Clicking Add to Cart must not automatically open the cart sidebar or drawer.**
+
+Instead:
+
+- Add the product through the existing cart action.
+- Trigger the image-to-cart animation.
+- Update the navbar cart count.
+- Keep the customer on the current page.
+- Keep the existing page state unchanged except for the intended cart update and feedback.
+
+If the project has a dedicated "View Cart" or "Open Cart" button, that action may continue opening the cart drawer.
+
+Do not remove the ability to open the cart manually.
+
+IMPORTANT:
+
+Do not globally disable the cart drawer.
+
+Separate the Add to Cart action from the explicit Open Cart action.
+
+Inspect whether the current cart action automatically triggers a sidebar-opening callback or state change. Correct the actual cause rather than adding arbitrary UI workarounds.
+
+## Step C: Product Image Flight Animation
+
+Implement a reusable and maintainable image-to-cart animation using the existing animation architecture.
+
+Recommended visual behavior:
+
+- Start position: Actual product image associated with the clicked Add to Cart button.
+- Destination: Actual Navbar cart icon.
+- Duration: Approximately 450–750 milliseconds, adjusted to the existing design and performance.
+- Motion: Smooth ease-in/ease-out or a suitable natural motion curve.
+- Scale: Gradually shrink toward the destination.
+- Opacity: Fade out near the cart icon.
+- Optional: Subtle cart icon bounce or scale feedback after arrival.
+
+The animation must:
+
+- Use the clicked product's actual image.
+- Work for product cards.
+- Work for product detail pages.
+- Work for quick-view components if they support Add to Cart.
+- Work for different product image sizes and aspect ratios.
+- Respect responsive layouts.
+- Correctly calculate source and destination positions.
+- Support multiple rapid Add to Cart clicks without corrupting animation state.
+- Clean up temporary DOM elements, event listeners, and animation resources.
+- Avoid memory leaks.
+- Avoid interfering with page scrolling.
+- Avoid blocking user interaction.
+- Avoid causing horizontal or vertical scrollbars.
+- Avoid layout shifts.
+- Avoid animating the wrong product image.
+
+If the clicked source image cannot be found, gracefully perform the normal cart update without breaking the action.
+
+Use the existing `useCartFly` hook if it is already the appropriate abstraction.
+
+If it needs correction, improve it rather than creating a competing implementation.
+
+Do not install an animation library unless the existing stack genuinely requires it.
+
+Use the actual Navbar cart icon as the destination, not a hardcoded screen coordinate.
+
+If the navbar changes position on responsive breakpoints, the animation must still find the correct destination.
+
+## Step D: Correct Cart Business Logic
+
+Animation is visual feedback only.
+
+It must never control whether an item is added to the cart.
+
+The sequence must preserve the existing cart business rules:
+
+1. Validate the product.
+2. Execute the existing Add to Cart operation.
+3. Update cart state.
+4. Trigger the image flight animation.
+5. Display appropriate success/error feedback.
+
+Do not make the cart depend on the animation completing.
+
+If adding the item fails, do not show a misleading success animation.
+
+Preserve existing product quantity rules.
+
+Repeated Add to Cart actions must follow the existing business policy and must not accidentally change quantity behavior.
+
+Do not introduce duplicate cart entries or incorrect navbar counts.
+
+The cart icon quantity badge must accurately reflect the existing cart calculation.
+
+## Step E: Accessibility & Performance
+
+Respect:
+
+- `prefers-reduced-motion`
+- Mobile performance
+- Desktop performance
+- Browser compatibility
+- Z-index layering
+- Navbar stacking context
+- Image loading failures
+
+If reduced motion is enabled, use an appropriate minimal visual feedback instead of the full flight animation.
+
+The animation must remain smooth without compromising the real cart action.
+
+---
+
+# 4. FEATURE THREE: PREMIUM REVIEW DISPLAY SYSTEM
+
+## Business Requirement
+
+Customer reviews must look premium, readable, and professionally organized.
+
+Long reviews must not overwhelm the product page.
+
+For example, if a customer submits a 500-word review, the product page should initially display approximately 50 words, followed by a Read More control.
+
+When the customer clicks Read More, a polished popup/modal should display the complete review.
+
+## Step A: Inspect Existing Review UI
+
+Inspect:
+
+- Product detail review section
+- Review card component
+- Review list component
+- Review submission form
+- Review model
+- Review API response
+- Review rating display
+- Verified purchase badge
+- Existing modal/dialog components
+- Existing design tokens
+
+Preserve the existing visual language.
+
+Do not redesign the entire product detail page.
+
+## Step B: Review Preview — 50 Words
+
+Implement a reusable review preview function or component.
+
+Requirements:
+
+- Display approximately 50 words initially.
+- Preserve the original complete review in the database.
+- Do not truncate or overwrite the original database content.
+- Do not permanently modify the review text.
+- Show a Read More action only when the review exceeds the preview limit.
+- Avoid cutting words in the middle.
+- Add an ellipsis when content is truncated.
+- Handle whitespace and line breaks correctly.
+- Support Bengali and English review text.
+- Avoid breaking Unicode characters.
+- Avoid unsafe HTML rendering.
+
+Important:
+
+The 50-word limit applies to the displayed preview only.
+
+It must never limit or destroy the original review content.
+
+If the review contains fewer than or equal to 50 words, display it normally without Read More.
+
+Use a consistent and reusable word-count/truncation strategy.
+
+## Step C: Premium Read More Popup
+
+When a customer clicks Read More:
+
+Open a premium review modal using the project's existing dialog/modal architecture where possible.
+
+The modal should display:
+
+- Complete review text
+- Customer display name according to existing privacy rules
+- Review rating
+- Review date
+- Verified Purchase badge when the review is genuinely verified
+- Product information if useful and supported by the existing component
+
+Design requirements:
+
+- Clean premium appearance
+- Proper typography
+- Comfortable line height
+- Good spacing
+- Responsive layout
+- Appropriate maximum height
+- Scrollable review content when necessary
+- Proper mobile layout
+- Clear close button
+- Subtle open/close animation
+- Correct z-index
+- Background overlay
+- Proper keyboard accessibility
+
+The modal must:
+
+- Close using the close button.
+- Close on Escape where appropriate.
+- Handle backdrop interaction according to existing modal conventions.
+- Prevent background interaction while open.
+- Restore focus appropriately.
+- Avoid opening multiple duplicate modals.
+
+Do not navigate to a new URL just to display the full review.
+
+Do not create an entirely new modal system if the project already has a reusable one.
+
+## Step D: Review Card Presentation
+
+Preserve existing review information and improve its visual organization where necessary.
+
+Ensure:
+
+- Rating stars display correctly.
+- Review text is readable.
+- Verified Purchase badge is displayed only for genuinely verified reviews.
+- Customer information follows privacy rules.
+- Dates use the existing formatting convention.
+- Long reviews remain compact in the product page.
+- Read More is accessible and visually clear.
+- Empty review states remain functional.
+- Review loading and error states remain intact.
+
+Do not invent review counts or ratings.
+
+Do not change actual review data.
+
+Do not display a Verified Purchase badge merely because a user has logged in or submitted a review.
+
+The badge must reflect backend-verified purchase eligibility.
+
+---
+
+# 5. COMPLETE CROSS-FEATURE INTEGRATION
+
+These three features must work together without conflicting with each other.
+
+Inspect the complete flow:
+
+Customer visits product page
+→ Product displayed
+→ Customer clicks Add to Cart
+→ Existing cart logic updates
+→ Product image flies toward Navbar Cart Icon
+→ Cart sidebar remains closed
+→ Customer places an order
+→ Order is processed
+→ Product is shipped
+→ Product is successfully delivered
+→ Backend grants review eligibility
+→ Frontend enables Review button
+→ Customer submits review
+→ Backend verifies the purchase again
+→ Review is saved
+→ Review card displays verified status
+→ Long review shows a 50-word preview
+→ Read More opens the full review modal
+
+Every step must use actual application state and backend data.
+
+Never simulate order delivery to enable review submission.
+
+Never use frontend-only flags to grant review eligibility.
+
+Never use the animation as a substitute for a successful cart operation.
+
+---
+
+# 6. BACKWARD COMPATIBILITY & EXISTING DATA
+
+Preserve all existing products, reviews, customers, and orders.
+
+Do not delete existing records.
+
+Do not reset the database.
+
+Do not rewrite historical reviews.
+
+If a database migration is genuinely required:
+
+- Explain why it is necessary.
+- Make it safe to rerun.
+- Preserve existing data.
+- Handle legacy records.
+- Avoid destructive operations.
+- Verify indexes and constraints before applying them.
+
+If existing reviews lack enough information to establish verified purchase status, do not automatically label them as verified.
+
+Preserve historical reviews, but distinguish verified status only when supported by trustworthy order records.
+
+Do not fabricate purchase verification for old reviews.
+
+---
+
+# 7. TESTING REQUIREMENTS
+
+Inspect the project's existing testing framework and conventions.
+
+Add or update tests without deleting existing tests.
+
+## Review Eligibility Tests
+
+1. Guest cannot submit a review.
+2. Authenticated user without an order cannot submit a review.
+3. User who only added the product to cart cannot submit a review.
+4. Pending order does not grant review eligibility.
+5. Confirmed order does not grant review eligibility.
+6. Processing order does not grant review eligibility.
+7. Shipped order does not grant review eligibility.
+8. Out-for-delivery order does not grant review eligibility.
+9. Successfully delivered order grants eligibility.
+10. User cannot review a product not included in their order.
+11. User cannot use another customer's order.
+12. Duplicate review is rejected according to the existing business rule.
+13. Concurrent duplicate review requests cannot create duplicate records.
+14. Frontend eligibility manipulation cannot bypass backend verification.
+15. Partially delivered orders follow product-level delivery rules if supported.
+
+## Add-to-Cart Tests
+
+1. Product card Add to Cart updates cart.
+2. Product detail Add to Cart updates cart.
+3. Navbar cart quantity updates correctly.
+4. Cart sidebar does not automatically open.
+5. Explicit Open Cart action still works.
+6. Product image animation uses the correct source image.
+7. Animation targets the actual Navbar cart icon.
+8. Missing source image does not break cart updates.
+9. Rapid repeated clicks do not corrupt state.
+10. Failed cart operation does not show false success.
+11. Existing quantity behavior remains unchanged.
+12. Reduced-motion preference is respected.
+
+## Review Display Tests
+
+1. A 20-word review displays completely.
+2. A 50-word review displays completely.
+3. A 100-word review displays approximately 50 words initially.
+4. A 500-word review displays approximately 50 words initially.
+5. Read More appears only when necessary.
+6. Read More opens the full review.
+7. Modal close works.
+8. Escape key works where supported.
+9. Bengali and English text remain intact.
+10. Original review text remains unchanged.
+11. Verified badge is not fabricated.
+12. Mobile modal layout works.
+
+Test actual backend authorization and database behavior, not only frontend component rendering.
+
+---
+
+# 8. IMPLEMENTATION ORDER
+
+Follow this exact process:
+
+## Phase 1: Repository Investigation
+
+Find every relevant file.
+
+Read the complete implementation and trace dependencies.
+
+Create an issue map containing:
+
+- Feature
+- Relevant file
+- Existing implementation
+- Actual problem
+- Root cause
+- Required correction
+
+Do not edit files yet.
+
+## Phase 2: Verify Existing Functionality
+
+Determine whether each reported issue is:
+
+- Confirmed
+- Partially implemented
+- Already fixed
+- Not reproducible
+
+Do not introduce unnecessary changes.
+
+## Phase 3: Backend and Database Fixes
+
+Prioritize:
+
+1. Verified purchase eligibility
+2. Server-side review authorization
+3. Review uniqueness and database consistency
+4. Reliable cart action separation from cart drawer state
+
+## Phase 4: Frontend Implementation
+
+Implement:
+
+1. Review button eligibility states
+2. Disabled grey button behavior
+3. Product image-to-cart flight animation
+4. No automatic cart sidebar opening
+5. 50-word review preview
+6. Premium full review popup
+
+Preserve existing design and components.
+
+## Phase 5: Integration and Regression Testing
+
+Verify the complete customer journey.
+
+Check desktop, tablet, and mobile behavior.
+
+Check that existing cart, checkout, order, and review functionality still works.
+
+## Phase 6: Final Code Review
+
+Inspect every modified file.
+
+Ensure there are no:
+
+- Unnecessary refactors
+- Duplicate APIs
+- Duplicate cart systems
+- Broken component imports
+- Incorrect TypeScript types
+- Memory leaks
+- Duplicate event listeners
+- Incorrect animation destinations
+- Frontend-only purchase verification
+- Fake verified-purchase badges
+- Unrelated design changes
+
+---
+
+# 9. FINAL ACCEPTANCE CRITERIA
+
+The task is complete only when:
+
+### Verified Purchase
+
+- A customer cannot review a product without a valid delivered purchase.
+- The Review button is visibly disabled and grey before delivery.
+- The Review button becomes active only after verified delivery of that product.
+- Backend verification cannot be bypassed.
+- Duplicate reviews follow the existing business policy.
+- Verified Purchase badges reflect real backend verification.
+
+### Add to Cart
+
+- Add to Cart updates the actual cart.
+- Product image smoothly flies toward the Navbar Cart Icon.
+- The correct product image is animated.
+- The cart sidebar does not automatically open.
+- Manual cart opening still works.
+- Navbar quantity remains correct.
+- Existing cart quantity rules remain unchanged.
+- Animation works responsively and cleans up correctly.
+
+### Review UI
+
+- Long reviews show approximately 50 words initially.
+- Read More appears only when necessary.
+- Read More opens the complete review in a premium modal.
+- Original review content is preserved.
+- Bengali and English text render correctly.
+- Responsive and accessible behavior is maintained.
+
+### Project Preservation
+
+- Existing UI and design remain intact.
+- Existing routes and API contracts are preserved where possible.
+- Existing business logic is not unnecessarily changed.
+- No unrelated components are rewritten.
+- No existing product, customer, order, or review data is lost.
+
+---
+
+# 10. REQUIRED FINAL REPORT
+
+After implementation, provide:
+
+1. Complete list of inspected files.
+2. Existing implementation status for each feature.
+3. Confirmed root causes.
+4. Exact files modified.
+5. Backend changes.
+6. Database changes and migrations, if any.
+7. Frontend changes.
+8. Animation implementation details.
+9. Review eligibility enforcement details.
+10. Tests added or updated.
+11. Actual test, lint, and build results.
+12. Remaining issues or external verification requirements.
+
+For every issue, clearly report:
+
+- Confirmed and fixed
+- Already working
+- Not reproducible
+- Partially fixed
+- Not fixed, with reason
+
+Never claim tests passed unless they were actually executed.
+
+Never claim that a production feature is complete based only on frontend appearance.
+
+# FINAL INSTRUCTION
+
+You must work directly with the existing project source code.
+
+Do not stop after providing recommendations.
+
+Do not implement frontend-only restrictions for purchase verification.
+
+Do not simulate delivered orders.
+
+Do not fabricate verified purchase badges.
+
+Do not make Add to Cart dependent on animation completion.
+
+Do not automatically open the cart drawer when Add to Cart is clicked.
+
+Do not truncate or overwrite original review content.
+
+Do not redesign unrelated pages.
+
+**Understand the existing system, verify the actual root causes, implement the smallest safe full-stack corrections, test the complete user journey, and report the real results.**
+
+The final result must be reliable, maintainable, responsive, secure, and suitable for a real-world e-commerce business.

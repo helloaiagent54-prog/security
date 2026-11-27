@@ -1,0 +1,1031 @@
+# MASTER PRODUCTION-LEVEL FULL-STACK AUDIT & ROOT-CAUSE FIX PROMPT
+## Real-World E-Commerce Payment, Authentication, Order, Inventory & Database Reliability
+
+You are acting as a **Principal Software Engineer, Senior Full-Stack Architect, Application Security Engineer, Database Engineer, and Payment Systems Engineer**.
+
+Your responsibility is to inspect, verify, and fix the confirmed production-critical issues in this existing e-commerce project.
+
+This is not a demo project. It is intended to support a real-world business with real customers, real orders, real inventory, and real payments.
+
+Therefore, every correction must be implemented with production-grade reliability, security, consistency, and maintainability.
+
+---
+
+# 1. MOST IMPORTANT RULES — STRICTLY FOLLOW
+
+Before making any changes, read and understand the existing project.
+
+You MUST inspect the actual implementation across:
+
+- Frontend
+- Backend
+- REST API routes
+- Authentication and authorization
+- Payment gateway integration
+- Order management
+- Inventory management
+- MongoDB and Mongoose models
+- Database transactions
+- Background jobs and scheduled tasks
+- Payment callbacks and IPN/webhooks
+- Refund and reconciliation workflows
+- Shared business logic
+- Existing tests
+- Deployment configuration
+- Environment variable configuration
+
+**Do not assume that a previously reported issue still exists. Verify it against the current source code first.**
+
+For every issue:
+
+1. Locate the exact file, function, route, component, service, or database operation.
+2. Read the complete relevant implementation and its dependencies.
+3. Trace the complete execution flow from frontend to backend and database.
+4. Identify the actual root cause.
+5. Determine whether the issue is confirmed, partially fixed, or no longer present.
+6. If confirmed, implement the smallest safe production-grade correction.
+7. Add or update tests to prevent regression.
+8. Verify that the correction does not break existing functionality.
+
+Do not blindly apply suggested fixes if the current implementation has already changed.
+
+## STRICT PROJECT PRESERVATION RULES
+
+You MUST preserve the existing project architecture and working functionality.
+
+Do NOT unnecessarily change:
+
+- Existing UI design
+- Homepage design
+- Authentication page design
+- Checkout page design
+- Admin dashboard design
+- Existing colors, typography, spacing, and responsive layouts
+- Existing components and their responsibilities
+- Existing routes and API URLs
+- Existing request/response contracts
+- Existing database collection names
+- Existing business rules
+- Existing payment provider integration
+- Existing navigation and routing logic
+- Existing working functions and utilities
+- Existing user experience
+- Existing folder structure and technology stack
+
+Do not perform broad refactoring or rewrite the application.
+
+Do not replace existing working implementations with new libraries, frameworks, or architectural patterns without a demonstrated technical necessity.
+
+If a change is necessary, make it narrowly scoped and backward-compatible wherever possible.
+
+**Your objective is to fix the actual problems, not redesign or rebuild the project.**
+
+---
+
+# 2. PAYMENT SYSTEM — COMPLETE PRODUCTION AUDIT & FIX
+
+Inspect these files and their related dependencies:
+
+- `server/src/services/payment.service.ts`
+- `server/src/modules/payments/payments.routes.ts`
+- `server/src/modules/orders/orders.routes.ts`
+- `server/src/modules/orders/order.model.ts`
+- `server/src/modules/orders/orderExpiration.service.ts`
+- `server/src/config/env.ts`
+- All payment-related models, services, middleware, and callbacks.
+
+The project already contains an SSLCommerz-based payment integration. Verify its actual implementation before changing it.
+
+Inspect:
+
+- Payment session creation
+- Transaction ID generation
+- Payment validation
+- IPN verification
+- Success callback
+- Failure callback
+- Cancellation callback
+- Payment retries
+- Payment expiration
+- Refund initiation
+- Refund status synchronization
+- Scheduled reconciliation
+- Payment status transitions
+
+## Problem A: Late Successful Payment After a Failed Payment
+
+Previously identified potential issue:
+
+A payment failure or cancellation may cause an order to transition to `payment_failed` and release its reserved inventory.
+
+However, a delayed but valid successful payment callback may subsequently be accepted.
+
+This can potentially cause an order to become `confirmed` or paid even though its inventory reservation has already been released.
+
+### Required solution
+
+Verify this complete scenario.
+
+Implement a reliable payment and order state transition system.
+
+Requirements:
+
+1. A payment callback must never confirm an order without checking inventory and order state.
+2. If a valid payment arrives after inventory has been released, the system must attempt to re-reserve the required inventory atomically.
+3. If inventory is unavailable, do not silently confirm the order as fulfillable.
+4. Record the successful payment accurately.
+5. Move the order into an explicit exception or paid-but-unfulfillable state supported by the existing architecture.
+6. Trigger a safe reconciliation or refund workflow.
+7. Notify the appropriate administrator where the existing notification architecture supports it.
+8. Preserve an auditable record of every state transition.
+
+Never lose the fact that money was successfully collected merely because inventory is unavailable.
+
+## Problem B: Duplicate Payment Across Retries
+
+Previously identified potential issue:
+
+A customer may retry a payment using a new transaction reference while an older payment attempt is still processing.
+
+The older transaction might later succeed as well.
+
+This can result in more than one successful payment for the same order.
+
+### Required solution
+
+Implement or strengthen a payment-attempt lifecycle.
+
+Requirements:
+
+- Maintain a unique identifier for every payment attempt.
+- Associate every attempt with its order.
+- Track pending, processing, successful, failed, cancelled, expired, and reconciliation-required states as appropriate.
+- Prevent duplicate processing of the same callback.
+- Verify transaction references against the correct order.
+- Never trust frontend payment status.
+- Verify every successful transaction directly with the payment provider.
+- Detect multiple successful payment attempts for one order.
+- Do not silently ignore a second captured payment.
+- Flag duplicate successful charges for administrator reconciliation and safe refund handling.
+- Ensure payment retry does not corrupt an earlier transaction's history.
+
+Use database-level uniqueness and atomic conditional updates wherever appropriate.
+
+A retry must never erase or overwrite the history of a previous attempt.
+
+## Problem C: Refund Timeout and Duplicate Refund Risk
+
+Inspect:
+
+- `server/src/services/payment.service.ts`
+- `server/src/modules/payments/payments.routes.ts`
+- Refund initiation logic
+- Refund retry logic
+- Manual refund synchronization
+- Scheduled reconciliation jobs
+
+Previously identified potential issue:
+
+If a refund request times out after the payment provider has accepted it, the application may mark it as failed.
+
+A subsequent retry using a new refund reference could potentially create a duplicate refund.
+
+Another potential issue is that manual refund synchronization may overwrite an existing refund state with a temporary provider error.
+
+### Required solution
+
+Implement safe refund lifecycle management.
+
+Requirements:
+
+1. A network timeout must not automatically mean that the provider rejected the refund.
+2. Ambiguous refund outcomes must remain pending or reconciliation-required.
+3. Reconcile the provider's actual refund status before retrying an ambiguous request.
+4. Use stable, provider-compatible idempotency references wherever supported.
+5. Never create a new refund attempt simply because the previous request timed out.
+6. Preserve the last known valid refund status when the provider returns a transient error.
+7. Do not overwrite a valid refund state with a temporary API failure.
+8. Recover records that remain stuck in `submitting` after a process crash.
+9. Ensure scheduled and manual reconciliation follow consistent rules.
+10. Keep complete refund audit history.
+
+If the payment provider does not support a particular idempotency mechanism, implement a safe application-level reconciliation strategy. Do not claim provider-level guarantees that are not supported by its API.
+
+---
+
+# 3. ORDER MANAGEMENT — PRODUCTION-GRADE CONSISTENCY
+
+Inspect:
+
+- `server/src/modules/orders/orders.routes.ts`
+- `server/src/modules/orders/order.model.ts`
+- `server/src/modules/orders/orderExpiration.service.ts`
+- `shared/orderStateMachine.ts`
+- All customer order APIs
+- All admin order APIs
+- Inventory-related dependencies
+
+## Problem D: Order Shipped Before Inventory Fulfillment
+
+Previously identified potential issue:
+
+In the order status update flow, an order may be marked as `shipped` before `fulfillReservedInventory()` successfully completes.
+
+If inventory fulfillment fails or partially completes, the order may already be marked shipped.
+
+This creates inconsistent order and inventory states.
+
+### Required solution
+
+Inspect the entire shipment workflow.
+
+Implement an atomic and recoverable fulfillment process.
+
+Requirements:
+
+- Inventory fulfillment must be verified before the order is considered successfully shipped.
+- Order status and inventory operations must remain consistent.
+- A partial failure across multiple products must not leave the order in an incorrect state.
+- Repeated shipment requests must not deduct inventory twice.
+- A failed fulfillment must be safely retryable.
+- A process crash must not permanently leave the order in an inconsistent state.
+
+Prefer MongoDB transactions when the deployed MongoDB topology supports them.
+
+If transactions cannot safely cover the complete workflow, use a durable, idempotent fulfillment ledger or recoverable saga/outbox pattern.
+
+Do not mark an order as shipped merely because the API request was received.
+
+## Problem E: Customer Cancellation Eligibility Mismatch
+
+Previously identified potential issue:
+
+`shared/orderStateMachine.ts` contains `canCustomerCancelOrder()`.
+
+The frontend uses this helper in:
+
+- `src/pages/AccountPage.tsx`
+- `src/pages/OrderDetailPage.tsx`
+
+However, the backend cancellation route:
+
+`server/src/modules/orders/orders.routes.ts`
+
+may accept different order states.
+
+For example, the frontend may show the cancellation option for `payment_failed`, while the backend only accepts `pending` and `confirmed`.
+
+### Required solution
+
+Create one consistent cancellation eligibility policy.
+
+Requirements:
+
+- Frontend and backend must follow the same business rules.
+- Backend remains the final authority.
+- A hidden or manipulated frontend button must never bypass backend authorization.
+- Cancellation must be checked against current order state.
+- Concurrent cancellation requests must be handled safely.
+- Invalid state transitions must be rejected consistently.
+- Return appropriate API errors without changing unrelated response contracts unnecessarily.
+
+Add tests covering every allowed and disallowed cancellation state.
+
+## Problem F: Paid Order Can Be Cancelled Without a Refund Workflow
+
+Previously identified potential issue:
+
+A customer cancellation route may allow a `confirmed` order to be cancelled even when `paymentStatus` is already `paid`.
+
+The order can become cancelled and inventory can be released without creating or initiating the corresponding refund process.
+
+### Required solution
+
+Implement payment-aware cancellation.
+
+Requirements:
+
+1. COD orders and prepaid orders must follow the correct existing business policy.
+2. A paid online order must not be treated as financially settled merely because its order status becomes cancelled.
+3. Cancellation of a paid order must trigger or enter the appropriate refund workflow.
+4. If administrator approval is required, preserve the approval workflow.
+5. Maintain separate and truthful order, payment, and refund statuses.
+6. Never report a refund as completed before the provider confirms it.
+7. Prevent duplicate cancellation and refund requests.
+8. Preserve inventory consistency.
+9. Keep the complete cancellation and refund history.
+
+A cancelled order and a refunded payment are two different facts. Never treat them as the same status.
+
+---
+
+# 4. INVENTORY MANAGEMENT — ATOMIC AND IDEMPOTENT OPERATIONS
+
+Inspect:
+
+- `server/src/modules/inventory/inventory.routes.ts`
+- `server/src/modules/orders/orders.routes.ts`
+- Inventory models
+- Product stock update logic
+- Reservation and release services
+- Fulfillment logic
+
+## Problem G: Inventory Reservation Release Is Not Fully Idempotent
+
+Previously identified potential issue:
+
+`releaseReservedInventory()` may rely on aggregate product-level `reservedStock`.
+
+If the same order's reservation is released more than once, the function may potentially release stock belonging to another order, provided the aggregate reserved quantity is sufficient.
+
+### Required solution
+
+Verify whether this issue exists in the current implementation.
+
+If confirmed, implement order-specific inventory reservation tracking.
+
+Requirements:
+
+- Each reservation must have a unique identity.
+- Reservations must be associated with the corresponding order and product.
+- Each reservation can be released only once.
+- Each reservation can be fulfilled only once.
+- Duplicate callbacks or retry requests must not release or deduct stock again.
+- Concurrent reservations must not oversell products.
+- Stock changes must use atomic database operations.
+- Partial reservation failure must roll back or compensate previously reserved items.
+- Inventory audit records must remain traceable.
+
+Do not rely exclusively on an aggregate `reservedStock` value to determine whether a particular order has already released its reservation.
+
+Maintain consistency among:
+
+- `stock`
+- `reservedStock`
+- fulfilled quantities
+- order-specific reservations
+
+Add automated tests for concurrent orders, repeated release, repeated fulfillment, and partial failures.
+
+---
+
+# 5. COUPON SYSTEM — TRANSACTIONAL CONSISTENCY
+
+Inspect:
+
+`server/src/modules/orders/orders.routes.ts`
+
+Previously identified potential issue:
+
+Coupon usage count may be incremented before inventory reservation succeeds.
+
+If inventory reservation fails before the existing compensation handler begins, coupon usage may remain incremented even though no valid order was created.
+
+### Required solution
+
+Verify the exact execution sequence.
+
+Implement transactional coupon and inventory reservation.
+
+Requirements:
+
+- Coupon usage must not increase for a failed checkout.
+- Inventory reservation and coupon usage must remain consistent.
+- Failed order creation must safely reverse temporary reservations.
+- Duplicate checkout requests must not consume coupon usage multiple times.
+- Concurrent customers must not exceed coupon usage limits.
+- Per-customer coupon limits must be enforced server-side.
+- Coupon validity, expiration, minimum order value, and usage limits must be verified on the backend.
+- Frontend coupon validation must never be considered authoritative.
+
+Prefer MongoDB transactions when supported.
+
+If transactions are unavailable, use a durable and idempotent compensation strategy.
+
+Add a specific integration test where coupon usage is reserved successfully but inventory reservation subsequently fails.
+
+The final coupon usage count must remain correct.
+
+---
+
+# 6. AUTHENTICATION & ACCOUNT SECURITY
+
+Inspect:
+
+- `server/src/modules/auth/auth.routes.ts`
+- `src/components/auth/AuthModal.tsx`
+- All OAuth-related services
+- Authentication middleware
+- JWT/session handling
+- User models
+- Provider account linking logic
+
+## Problem H: OAuth Popup May Be Blocked
+
+Previously identified potential issue:
+
+In `src/components/auth/AuthModal.tsx`, the OAuth flow may call `window.open()` only after awaiting an API request.
+
+Modern browsers can block popups opened outside the immediate user interaction.
+
+### Required solution
+
+Verify the current implementation.
+
+If confirmed:
+
+- Open the popup synchronously during the user's click event.
+- Retrieve the OAuth URL through the existing backend endpoint.
+- Navigate the already-opened popup to that URL.
+- Handle popup-blocked scenarios gracefully.
+- Provide a safe redirect fallback.
+- Preserve the existing OAuth API and callback contracts.
+- Handle popup cancellation and failed authentication correctly.
+- Never create a fake successful login on the frontend.
+
+Do not introduce a new authentication architecture unless absolutely necessary.
+
+## Problem I: Facebook OAuth Email Auto-Linking Security
+
+Previously identified potential issue:
+
+`server/src/modules/auth/auth.routes.ts`
+
+The Facebook OAuth flow may locate an existing user using the provider-returned email and automatically authenticate or link the account without sufficiently establishing that the email is verified.
+
+### Required solution
+
+Inspect the complete Facebook OAuth verification flow.
+
+Requirements:
+
+1. Verify the provider access token server-side.
+2. Verify that the returned provider identity belongs to the authenticated user.
+3. Do not assume that receiving an email field proves email ownership.
+4. Require an explicitly trustworthy verified-email signal before automatic email-based account linking.
+5. If verification cannot be established, require a secure account-linking process.
+6. Require appropriate reauthentication or ownership verification before linking an existing account.
+7. Prevent account takeover through email collision.
+8. Enforce unique provider identity constraints.
+9. Preserve existing Google OAuth behavior if it is already correctly verifying Google ID tokens and `email_verified`.
+10. Never trust client-submitted provider profile data.
+
+The system must distinguish between:
+
+- Signing in with an existing linked provider identity
+- Creating a new account
+- Linking a provider to an existing account
+
+These are different security operations.
+
+---
+
+# 7. DATABASE CONSISTENCY & FAILURE RECOVERY
+
+Inspect every relevant Mongoose model, schema, index, service, and update operation.
+
+Pay special attention to:
+
+- Order status
+- Payment status
+- Payment attempts
+- Refund status
+- Inventory reservation
+- Inventory fulfillment
+- Coupon usage
+- User account linking
+- Order expiration
+- Scheduled reconciliation
+
+### Required database guarantees
+
+Implement the appropriate combination of:
+
+- MongoDB transactions
+- Atomic conditional updates
+- Unique indexes
+- Idempotency keys
+- Durable operation records
+- Optimistic concurrency controls
+- State transition validation
+- Recovery jobs
+- Audit history
+
+Do not use application-level checks alone when a database constraint is required to protect against concurrent requests.
+
+Do not use a MongoDB transaction unless the actual deployment topology supports it.
+
+Verify whether MongoDB Atlas is configured with a transaction-capable replica set or another supported topology.
+
+If a transaction is not available, do not silently fall back to unsafe multi-document updates. Implement an explicitly designed recoverable workflow.
+
+### Important
+
+Every financial and inventory operation must be safe under:
+
+- Duplicate HTTP requests
+- Concurrent requests
+- Provider callback retries
+- Delayed callbacks
+- Network timeouts
+- Server crashes
+- Database failures
+- Scheduled job retries
+
+A retry must not duplicate a financial or inventory side effect.
+
+---
+
+# 8. API SECURITY & PAYMENT TRUST BOUNDARIES
+
+Review all related endpoints and middleware.
+
+Verify:
+
+- Customer authentication
+- Admin authorization
+- Order ownership
+- Payment ownership
+- Refund permissions
+- Callback verification
+- IPN signature validation
+- Input validation
+- Amount validation
+- Currency validation
+- Transaction reference validation
+- Rate limiting
+- Error handling
+- Sensitive information exposure
+
+Never trust:
+
+- Frontend payment success
+- Client-submitted order totals
+- Client-submitted discount amounts
+- Client-submitted product prices
+- Client-submitted payment status
+- Client-submitted user roles
+- Client-submitted inventory availability
+
+The backend must calculate and verify financial values using trusted database records.
+
+Ensure that customer endpoints cannot access or modify another customer's orders or payments.
+
+Ensure that administrative actions require the correct server-side role and permission checks.
+
+Do not expose secrets, tokens, provider credentials, database connection strings, or internal stack traces in API responses or logs.
+
+---
+
+# 9. SSLCommerz & REAL PAYMENT PROVIDER VERIFICATION
+
+The existing project uses SSLCommerz integration for supported payment methods.
+
+Do not replace the existing provider integration without a verified reason.
+
+Inspect the actual provider implementation and ensure:
+
+- Correct session initialization
+- Correct merchant credentials
+- Correct BDT currency handling
+- Correct amount verification
+- Unique transaction references
+- Server-side validation
+- IPN verification
+- Success/failure/cancel handling
+- Duplicate callback protection
+- Refund verification
+- Provider status reconciliation
+- Safe retry handling
+
+Do not claim that bKash or Nagad direct merchant API integration exists if those payment methods are actually being processed through SSLCommerz.
+
+Keep the distinction clear between:
+
+1. Payment method shown to the customer
+2. Payment gateway processing the transaction
+3. Provider transaction validation
+4. Actual merchant settlement
+
+Do not fabricate successful payment responses or simulate real payment success.
+
+Do not change production credentials or switch sandbox/live mode automatically.
+
+Live payment verification must be performed only with authorized merchant credentials and a controlled real transaction.
+
+---
+
+# 10. TESTING — REQUIRED BEFORE COMPLETION
+
+Existing test files include:
+
+- `server/paymentSecurity.test.ts`
+- `server/customerAuthRoutes.test.ts`
+- `server/checkoutAndAnalytics.test.ts`
+
+Inspect all existing tests before adding new ones.
+
+Do not delete or weaken existing tests merely to make the test suite pass.
+
+Add meaningful tests for the confirmed problems.
+
+## Required test scenarios
+
+### Payment tests
+
+- Valid successful payment
+- Invalid transaction reference
+- Incorrect amount
+- Incorrect currency
+- Invalid provider verification
+- Duplicate success callback
+- Failure callback followed by late successful payment
+- Payment retry followed by old transaction success
+- Two successful payments for one order
+- Payment success when inventory is unavailable
+
+### Refund tests
+
+- Successful refund
+- Provider rejection
+- Network timeout after refund submission
+- Ambiguous refund outcome
+- Reconciliation after timeout
+- Transient provider status error
+- Duplicate refund retry
+- Recovery of stuck `submitting` records
+
+### Order tests
+
+- Successful checkout
+- Duplicate checkout submission
+- Customer cancellation eligibility
+- Backend/frontend cancellation policy consistency
+- Paid order cancellation
+- Refund-aware cancellation
+- Concurrent cancellation
+- Shipment after successful inventory fulfillment
+- Shipment failure
+- Partial fulfillment failure
+- Safe fulfillment retry
+
+### Inventory tests
+
+- Successful reservation
+- Insufficient stock
+- Concurrent reservation
+- Duplicate reservation
+- Duplicate release
+- Duplicate fulfillment
+- Partial reservation failure
+- Reservation expiration
+- Late payment after reservation release
+
+### Coupon tests
+
+- Successful coupon use
+- Inventory failure after coupon reservation
+- Duplicate checkout
+- Concurrent coupon usage
+- Coupon usage limit
+- Failed order compensation
+
+### Authentication tests
+
+- Google OAuth verification
+- Facebook OAuth verification
+- Unverified Facebook email
+- Existing account email collision
+- Secure provider account linking
+- Popup-blocked fallback
+- Invalid or expired OAuth state
+
+Use the project's existing testing framework and conventions.
+
+Tests must verify database state and side effects, not merely HTTP response messages.
+
+Do not use mocked success responses as proof that a real payment provider works.
+
+---
+
+# 11. BUILD, DEPLOYMENT & ENVIRONMENT CONFIGURATION
+
+Inspect:
+
+- `package.json`
+- `render.yaml`
+- `.gitignore`
+- Environment configuration
+- Build and start scripts
+- All required deployment dependencies
+
+Previously identified deployment concern:
+
+The supplied ZIP did not contain `package-lock.json`, while `render.yaml` uses:
+
+`npm ci && npm run build`
+
+`npm ci` requires a compatible lockfile.
+
+### Required solution
+
+Verify the current repository state.
+
+If the lockfile is genuinely missing:
+
+- Generate a valid `package-lock.json` using the project's actual package configuration.
+- Commit the lockfile.
+- Ensure it matches the package manifest.
+- Preserve the existing dependency versions unless a verified compatibility or security issue requires a change.
+- Confirm that the deployment build command works.
+
+Do not replace `npm ci` with an unsafe dependency installation workaround just to bypass the missing lockfile.
+
+## Environment variable security
+
+The previously supplied ZIP included a `.env` file.
+
+Inspect `.gitignore` and ensure secrets are not included in source archives or committed to Git.
+
+Never print secret values in your report.
+
+Verify the presence and validation of required environment variables, including:
+
+- `MONGODB_URI`
+- `JWT_SECRET`
+- SSLCommerz credentials
+- Google OAuth credentials
+- Facebook OAuth credentials
+- Email provider credentials
+- Application origin and callback configuration
+
+Do not invent credentials or replace missing credentials with fake production values.
+
+If a credential is missing, report exactly which environment variable is missing and where it must be configured.
+
+If any real secret was exposed publicly, recommend rotating it.
+
+Keep the existing deployment platform and deployment architecture unless a confirmed technical issue requires a narrowly scoped change.
+
+---
+
+# 12. FRONTEND & BACKEND CONSISTENCY
+
+Do not limit the fixes to frontend messages or button visibility.
+
+For every affected feature, inspect the complete flow:
+
+Frontend interaction
+→ API request
+→ Authentication and authorization
+→ Backend business logic
+→ Database operation
+→ Payment/inventory side effect
+→ API response
+→ Frontend state update
+
+Ensure that:
+
+- The frontend displays the real backend state.
+- The backend validates every critical operation.
+- Database records reflect the actual business outcome.
+- Failed operations are represented accurately.
+- Retry actions do not duplicate operations.
+- Loading and error states remain consistent.
+- Existing UI and design remain unchanged unless a minimal correction is essential.
+
+A frontend-only fix is not an acceptable solution for a backend or database consistency problem.
+
+---
+
+# 13. IMPLEMENTATION STRATEGY — FOLLOW THIS ORDER
+
+Do not modify everything simultaneously without understanding dependencies.
+
+Follow this sequence:
+
+### Phase 1 — Full verification
+
+Inspect all relevant source files and verify every reported issue.
+
+Produce an internal issue map containing:
+
+- Issue
+- Exact file/function
+- Root cause
+- Affected frontend flow
+- Affected backend flow
+- Database impact
+- Required minimal fix
+- Regression risk
+
+### Phase 2 — Design safe corrections
+
+Before editing, determine:
+
+- Required state transitions
+- Required database constraints
+- Transaction boundaries
+- Idempotency strategy
+- Compensation strategy
+- Failure recovery behavior
+- Backward compatibility
+
+Avoid introducing unnecessary new architecture.
+
+### Phase 3 — Implement critical fixes
+
+Recommended order:
+
+1. Payment attempt consistency
+2. Late payment and duplicate payment handling
+3. Refund idempotency and reconciliation
+4. Inventory reservation and release safety
+5. Shipment and fulfillment consistency
+6. Coupon rollback and reservation consistency
+7. Paid-order cancellation and refund workflow
+8. Customer cancellation eligibility consistency
+9. Facebook OAuth account-linking security
+10. OAuth popup reliability
+11. Deployment lockfile and environment validation
+
+Adjust this order if actual dependencies require it.
+
+### Phase 4 — Database migration and compatibility
+
+If new fields, indexes, or ledger collections are required:
+
+- Design a safe migration.
+- Preserve existing order and payment history.
+- Do not delete existing business records.
+- Do not reset the production database.
+- Make migrations safe to rerun.
+- Handle existing records with missing or legacy fields.
+- Verify unique indexes against existing duplicate data before creating them.
+- Provide a rollback or recovery strategy where practical.
+
+Do not silently change the meaning of existing status fields.
+
+### Phase 5 — Automated verification
+
+Run the relevant tests, then the full available test suite.
+
+Run:
+
+- TypeScript checks
+- Lint
+- Build
+- Unit tests
+- Integration tests
+- Relevant regression tests
+
+Fix any errors introduced by your changes.
+
+If an existing failure is unrelated, identify it separately rather than hiding it.
+
+### Phase 6 — Final review
+
+Re-read every modified file.
+
+Check:
+
+- No unrelated logic was removed.
+- No existing API URL was changed unnecessarily.
+- No UI redesign occurred.
+- No duplicate function or conflicting state machine was introduced.
+- No security check was weakened.
+- No test was deleted to hide a failure.
+- No dummy payment or fake production success was introduced.
+- No database data was destructively modified.
+
+---
+
+# 14. FINAL ACCEPTANCE CRITERIA
+
+The work is acceptable only when all applicable conditions below are satisfied.
+
+- Payment attempts are tracked safely.
+- Duplicate callbacks cannot duplicate payment effects.
+- Late successful payments are handled without falsely confirming unavailable inventory.
+- Multiple successful charges are detected and reconciled.
+- Refund retries cannot blindly create duplicate refunds.
+- Refund reconciliation preserves valid states during transient errors.
+- Order cancellation follows consistent backend-enforced rules.
+- Paid-order cancellation follows the correct refund workflow.
+- Inventory reservation, release, and fulfillment are order-specific and idempotent.
+- Shipment cannot become successful before required fulfillment succeeds.
+- Coupon usage is not leaked by failed checkout.
+- Facebook account linking cannot rely on an unverified email.
+- OAuth popup flow works reliably with browser popup restrictions.
+- Database consistency is maintained under concurrent requests and retries.
+- Existing frontend, backend, APIs, design, and working features are preserved.
+- New tests cover the confirmed root causes.
+- Build, lint, and test results are reported honestly.
+- Deployment requirements and missing live credentials are documented.
+
+---
+
+# 15. REQUIRED FINAL REPORT
+
+After completing the work, provide a detailed report in the following format:
+
+## A. Audit Results
+
+For every previously reported issue, classify it as:
+
+- Confirmed and fixed
+- Already fixed in the current code
+- Not reproducible
+- Partially fixed
+- Not fixed — explain why
+
+## B. Root Cause
+
+For every confirmed issue, report:
+
+- Exact file path
+- Function or API route
+- Actual root cause
+- Why the previous implementation was unsafe
+- What was changed
+
+## C. Modified Files
+
+List every modified file and explain the purpose of each change.
+
+Also list any new files, database models, indexes, migrations, or tests.
+
+## D. Database Changes
+
+Explain:
+
+- New fields or collections
+- New indexes
+- Migration steps
+- Existing-data compatibility
+- Transaction requirements
+- Recovery mechanisms
+
+## E. Testing Results
+
+Report the actual results of:
+
+- TypeScript checks
+- Lint
+- Build
+- Unit tests
+- Integration tests
+
+Include the exact command and whether it passed or failed.
+
+Never claim a test passed if you did not run it.
+
+## F. Deployment Requirements
+
+List all required environment variables by name only.
+
+Explain:
+
+- Render configuration
+- MongoDB transaction requirements
+- SSLCommerz sandbox/live setup
+- OAuth configuration
+- Callback/IPN configuration
+- Any required migration or deployment sequence
+
+Never expose secret values.
+
+## G. Remaining Risks
+
+List anything that still requires:
+
+- Real payment sandbox verification
+- Authorized live transaction testing
+- Provider dashboard configuration
+- Merchant approval
+- Production database migration
+- Manual reconciliation
+
+Do not hide unresolved issues.
+
+---
+
+# FINAL NON-NEGOTIABLE INSTRUCTION
+
+**Do not simply provide recommendations. Implement the confirmed fixes in the actual existing project files.**
+
+Do not stop after inspecting the code.
+
+Do not only modify frontend components.
+
+Do not simulate successful backend operations.
+
+Do not create fake payment responses.
+
+Do not claim that a system is production-ready just because the application compiles or tests pass.
+
+The final implementation must be designed for real-world financial operations, concurrent customers, database failures, payment-provider delays, retries, and recoverable business workflows.
+
+Preserve the existing project and make only the changes required to correct verified problems.
+
+**First understand the complete system. Then verify the root causes. Then implement the smallest safe production-grade fixes. Finally test and report the actual results.**
